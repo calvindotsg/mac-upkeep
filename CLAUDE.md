@@ -464,6 +464,15 @@ printing" break is cosmetic here (`--force -f TEXT` becomes `<str>`); no test or
 asserts it. `--show-completion` reporting `Shell not supported` under a non-TTY subprocess
 predates it -- reproduced against 0.24.1 as a control before blaming the bump.
 
+typer is bounded `>=0.12,<0.30` so the formula cannot resolve past what CI has tested. typer
+0.29.0 moved parameter validation to Pydantic, which adds `pydantic`, `pydantic-core` and
+`annotated-types` to the formula; the tap's `brew test-bot` built and tested that formula on
+macOS and Ubuntu (v4.3.0 bump, calvindotsg/homebrew-tap#92) before this bound was set. Raise the
+bound on purpose, one minor at a time, after running the suite against the new typer. Calvin's
+decision: 12 Dec 2026, "Fix the test, take 0.29" (row 2766, record d46ce137-7ed7-4817-8592-25e25d3655b5).
+`test_platform_guard_non_darwin` fakes Linux by patching `mac_upkeep.cli.sys`, not the global
+`sys.platform`, which broke typer 0.29's Pydantic import.
+
 ## Reusable Patterns
 
 This repo serves as a reference for Python CLI projects using Typer + UV. See [docs/reusable-patterns.md](docs/reusable-patterns.md) for copy-ready workflows, configs, and adaptable patterns.

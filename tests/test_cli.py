@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from typer.testing import CliRunner
@@ -15,7 +17,9 @@ runner = CliRunner()
 
 
 def test_platform_guard_non_darwin(monkeypatch):
-    monkeypatch.setattr("sys.platform", "linux")
+    # Fake Linux for the CLI module only. Patching the global `sys.platform` broke typer >= 0.29:
+    # its Pydantic import then looks for a Linux-only sysconfig module that is absent on macOS.
+    monkeypatch.setattr("mac_upkeep.cli.sys", SimpleNamespace(platform="linux", stdout=sys.stdout))
     result = runner.invoke(app, ["run", "--dry-run"])
     assert result.exit_code == 1
     assert "requires macOS" in result.output
