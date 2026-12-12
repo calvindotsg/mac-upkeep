@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.3.2](https://github.com/calvindotsg/mac-upkeep/compare/v4.3.1...v4.3.2) (2026-12-12)
+
+
+### Miscellaneous
+
+* **deps-dev:** bump ruff from 0.17.3 to 0.17.6 in the python group across 1 directory ([#121](https://github.com/calvindotsg/mac-upkeep/issues/121)) ([8549dd2](https://github.com/calvindotsg/mac-upkeep/commit/8549dd2d55d9a018ee0d9d327c3d1f99bbbb46ed))
+
 ## [4.3.1](https://github.com/calvindotsg/mac-upkeep/compare/v4.3.0...v4.3.1) (2026-12-12)
 
 
