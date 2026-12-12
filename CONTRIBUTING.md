@@ -21,7 +21,6 @@ uv run ruff format src/ tests/    # Format
 
 ```bash
 uv run pytest                     # Run tests
-uv run pytest --cov               # With coverage
 ```
 
 ## Dependencies
