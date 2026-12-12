@@ -252,11 +252,10 @@ help — it keys on ownership, and an extracted archive is owned by the invoking
 - `_trusted_cache` is process-global; `tests/conftest.py` seeds it with the static half so
   argv is deterministic and the `git config` probes are not caught by tests that patch
   `git_sync.subprocess.run`. Tests exercising the inherited half reset it to `None`.
-- **`_sync_repo` now makes one more git call than the fixed-sequence mocks in
-  `tests/test_git_sync.py` expected.** Those used `iter([...])`/`side_effect=[...]`, so an
-  extra call silently shifts every later response onto the wrong git command and the test
-  keeps passing while exercising a different path — which is what happened when the
-  pre-flight landed. `_sequenced()` answers the pre-flight itself; use it rather than
+- **Fixed-sequence mocks drift silently when `_sync_repo` gains a git call.** An
+  `iter([...])`/`side_effect=[...]` sequence in `tests/test_git_sync.py` shifts every later
+  response onto the wrong git command, and the test keeps passing while exercising a
+  different path. `_sequenced()` answers the pre-flight itself; use it rather than
   padding a sequence when adding a call.
 
 ### Untrusted text is never Rich markup
@@ -334,7 +333,7 @@ reported `parsed OK` on the injected result.
 
 ### Brew prefix detection
 
-`get_brew_prefix()` lives in `config.py` (moved from tasks.py). Called once during `Config.load()` for `${BREW_PREFIX}` variable resolution. Subprocess call with architecture fallback — portable across Apple Silicon (`/opt/homebrew`) and Intel (`/usr/local`).
+`get_brew_prefix()` lives in `config.py`. Called once during `Config.load()` for `${BREW_PREFIX}` variable resolution. Subprocess call with architecture fallback — portable across Apple Silicon (`/opt/homebrew`) and Intel (`/usr/local`).
 
 ## Non-Obvious Constraints
 
@@ -396,7 +395,7 @@ Verified boundaries — the trigger is the line *start*, not nesting on its own:
 | `a(b) here` (no nesting) | ✓ |
 
 So: never start a body line with a function call. Indent it, bullet it, or put a word first.
-`pr-checks.yml` now runs the real parser over every commit in a PR, because the failure mode
+`pr-checks.yml` runs the real parser over every commit in a PR, because the failure mode
 is silent and a green release run is not evidence that a release was cut. **After merging
 anything with a `BREAKING CHANGE:` footer, confirm the release PR actually appeared** — the
 footer surviving onto `main` is necessary but not sufficient.
