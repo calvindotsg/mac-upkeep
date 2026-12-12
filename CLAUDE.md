@@ -11,7 +11,6 @@
 | `uv run ruff check src/ tests/` | Lint |
 | `uv run ruff format src/ tests/` | Format |
 | `uv run pytest` | Run tests |
-| `uv run pytest --cov` | Run tests with coverage |
 | `uv run mac-upkeep run --dry-run` | Test CLI without side effects |
 | `uv run mac-upkeep init` | Generate starter config (auto-detect tools) |
 | `uv run mac-upkeep show-config --default` | Show all available task options |
