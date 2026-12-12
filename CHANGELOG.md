@@ -1,5 +1,29 @@
 # Changelog
 
+## [4.3.1](https://github.com/calvindotsg/mac-upkeep/compare/v4.3.0...v4.3.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **status:** count detect-less handler tasks as ready, not "not found" ([#116](https://github.com/calvindotsg/mac-upkeep/issues/116)) ([102e7ec](https://github.com/calvindotsg/mac-upkeep/commit/102e7ecd1fa9da4b252042cae80cf9bd850f4300))
+
+
+### Documentation
+
+* drop the pytest --cov lines, the dev group has no pytest-cov ([#120](https://github.com/calvindotsg/mac-upkeep/issues/120)) ([cfe95ee](https://github.com/calvindotsg/mac-upkeep/commit/cfe95ee60221774729c14993a34288a893427187))
+
+
+### Miscellaneous
+
+* **deps:** take typer 0.29 and bound it below 0.30 ([#119](https://github.com/calvindotsg/mac-upkeep/issues/119)) ([16dbb90](https://github.com/calvindotsg/mac-upkeep/commit/16dbb90458661f2cce140b72cc37a64b5d75ea39))
+* **gate:** re-pin gate-rules.py (stops-the-gate workflow change is hard; GATE_TRUSTED_JUDGE fails closed) ([#122](https://github.com/calvindotsg/mac-upkeep/issues/122)) ([6f8e9c3](https://github.com/calvindotsg/mac-upkeep/commit/6f8e9c35cac4fc3f1aa97aaee02cfcdb3ccdff4d))
+* **gate:** re-pin gate-rules.py, no GitHub review read ([#117](https://github.com/calvindotsg/mac-upkeep/issues/117)) ([18abe61](https://github.com/calvindotsg/mac-upkeep/commit/18abe6116585665ca2b22119279c9dcfbaf97bc0))
+
+
+### CI/CD
+
+* bump the actions group across 1 directory with 2 updates ([#105](https://github.com/calvindotsg/mac-upkeep/issues/105)) ([bfcda5a](https://github.com/calvindotsg/mac-upkeep/commit/bfcda5a0a645dcd7c295198e4353ca914336acf3))
+
 ## [4.3.0](https://github.com/calvindotsg/mac-upkeep/compare/v4.2.5...v4.3.0) (2026-11-28)
 
 
