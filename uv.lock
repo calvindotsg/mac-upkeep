@@ -40,7 +40,7 @@ wheels = [
 
 [[package]]
 name = "mac-upkeep"
-version = "4.3.2"
+version = "4.3.3"
 source = { editable = "." }
 dependencies = [
     { name = "typer" },
