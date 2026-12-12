@@ -329,6 +329,36 @@ def test_status_graceful_degradation():
     assert "tasks" in result.output
 
 
+def test_status_handler_without_detect_not_counted_not_found(tmp_path, monkeypatch):
+    """An enabled handler task has no `detect`; status must count it ready, not "not found"."""
+    from mac_upkeep.config import Config, TaskDef
+
+    state_file = tmp_path / "last-run.json"
+    state_file.write_text("{}")
+    monkeypatch.setattr("mac_upkeep.tasks._STATE_FILE", state_file)
+    cfg = Config()
+    cfg.task_defs = {
+        "editor_cache": TaskDef(
+            name="editor_cache",
+            description="handler task",
+            command="",
+            handler="editor_cache",
+            detect="",
+            enabled=True,
+        )
+    }
+    cfg.run_order = ["editor_cache"]
+    with (
+        patch("mac_upkeep.cli.Config.load", return_value=cfg),
+        patch("mac_upkeep.cli._get_service_info", return_value=None),
+        patch("mac_upkeep.cli.shutil.which", return_value=None),
+    ):
+        result = runner.invoke(app, ["status"])
+    assert result.exit_code == 0
+    assert "not found" not in result.output
+    assert "1 ready" in result.output
+
+
 def test_status_overdue_tasks(tmp_path, monkeypatch):
     """Tasks that have never run appear as overdue in summary."""
     state_file = tmp_path / "last-run.json"
