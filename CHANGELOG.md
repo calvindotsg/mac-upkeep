@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.3.3](https://github.com/calvindotsg/mac-upkeep/compare/v4.3.2...v4.3.3) (2026-12-12)
+
+
+### Documentation
+
+* drop then-and-now wording from CLAUDE.md ([#124](https://github.com/calvindotsg/mac-upkeep/issues/124)) ([67ce7c0](https://github.com/calvindotsg/mac-upkeep/commit/67ce7c0c7087cf63863ae11bfd0fbd06c803d265))
+
 ## [4.3.2](https://github.com/calvindotsg/mac-upkeep/compare/v4.3.1...v4.3.2) (2026-12-12)
 
 
