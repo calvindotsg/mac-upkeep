@@ -576,7 +576,7 @@ def status() -> None:
         if not td.enabled:
             disabled_count += 1
             continue
-        if shutil.which(td.detect) is None:
+        if td.detect and shutil.which(td.detect) is None:
             not_found_count += 1
             continue
         ready_count += 1
