@@ -98,11 +98,14 @@ def get_brew_prefix() -> str:
     """Detect Homebrew prefix (portable: Apple Silicon /opt/homebrew, Intel /usr/local)."""
     brew = shutil.which("brew")
     if brew:
+        # No check=True, so a failing brew is a return code, not an exception: an empty
+        # or failed answer must take the fallback, or ${BREW_PREFIX} resolves to "".
         try:
             result = subprocess.run([brew, "--prefix"], capture_output=True, text=True, timeout=5)
+        except (subprocess.TimeoutExpired, OSError):
+            result = None
+        if result is not None and result.returncode == 0 and result.stdout.strip():
             return result.stdout.strip()
-        except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
-            pass
     return "/opt/homebrew" if os.uname().machine == "arm64" else "/usr/local"
 
 
