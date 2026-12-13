@@ -33,28 +33,40 @@ def notify(
             cmd += ["-activate", activate_bundle_id]
         if open_url:
             cmd += ["-open", open_url]
+        # A non-zero exit is a failure too, not only an exception: notify-test reports
+        # this boolean, and under launchd the notification is the only feedback.
         try:
-            subprocess.run(cmd, timeout=5, capture_output=True, stdin=subprocess.DEVNULL)
-            return True
+            result = subprocess.run(cmd, timeout=5, capture_output=True, stdin=subprocess.DEVNULL)
+            if result.returncode == 0:
+                return True
+            logger.debug("terminal-notifier exited %s, trying osascript", result.returncode)
         except Exception:
             logger.debug("terminal-notifier failed, trying osascript")
 
-    # osascript fallback
-    script = f'display notification "{message}" with title "{title}"'
+    # osascript fallback. The values travel as `on run argv` arguments, never inside
+    # the script text: interpolated, a `"` in a task name or sound ends the string
+    # literal and the rest runs as AppleScript. The script itself is fixed text.
+    args = [message, title]
+    script = "display notification (item 1 of argv) with title (item 2 of argv)"
     if subtitle:
-        script += f' subtitle "{subtitle}"'
+        args.append(subtitle)
+        script += f" subtitle (item {len(args)} of argv)"
     if sound:
-        script += f' sound name "{sound}"'
+        args.append(sound)
+        script += f" sound name (item {len(args)} of argv)"
     try:
-        subprocess.run(
-            ["/usr/bin/osascript", "-e", script],
+        result = subprocess.run(
+            ["/usr/bin/osascript", "-e", "on run argv", "-e", script, "-e", "end run", *args],
             timeout=5,
             capture_output=True,
         )
-        return True
     except Exception:
         logger.debug("Notification delivery failed")
         return False
+    if result.returncode != 0:
+        logger.debug("osascript exited %s", result.returncode)
+        return False
+    return True
 
 
 def detect_terminal_bundle_id() -> str:

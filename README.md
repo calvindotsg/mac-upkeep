@@ -243,7 +243,7 @@ enabled = true        # false turns them off
 sound = "Submarine"   # a macOS system sound name
 ```
 
-`MAC_UPKEEP_NOTIFY=false` (or `0`, or `no`) turns them off for one run. After setup, run `mac-upkeep notify-test` to check that macOS lets them through.
+`MAC_UPKEEP_NOTIFY=false` turns them off for one run. Like the task variables below, it keeps them on only for `true`, `1`, `yes` or `on`; any other value, `off` included, turns them off. After setup, run `mac-upkeep notify-test` to check that macOS lets them through.
 
 ### editor_cache
 
@@ -275,6 +275,9 @@ MAC_UPKEEP_GCLOUD_FREQUENCY=monthly mac-upkeep run  # Override frequency
 `true`, `1`, `yes`, or `on`. **Anything else disables it**, including `off`, `disabled`
 and the empty string, which previously all *enabled* the task by falling through a
 denylist of `false`/`0`/`no`.
+
+`MAC_UPKEEP_<TASK>_FREQUENCY` takes `daily`, `weekly` or `monthly`. Any other value
+stops the run with an error naming the variable, as the same value in the config file does.
 
 ### Why there is no sudoers file
 

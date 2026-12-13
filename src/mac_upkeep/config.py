@@ -19,6 +19,9 @@ DEFAULT_CONFIG_PATH = DEFAULT_CONFIG_DIR / "config.toml"
 
 # Python's weekday() order, so index == datetime.weekday().
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+FREQUENCIES = ("daily", "weekly", "monthly")
+# An on/off environment variable is on only for one of these; anything else is off.
+TRUTHY = ("true", "1", "yes", "on")
 
 
 @dataclass
@@ -98,11 +101,14 @@ def get_brew_prefix() -> str:
     """Detect Homebrew prefix (portable: Apple Silicon /opt/homebrew, Intel /usr/local)."""
     brew = shutil.which("brew")
     if brew:
+        # No check=True, so a failing brew is a return code, not an exception: an empty
+        # or failed answer must take the fallback, or ${BREW_PREFIX} resolves to "".
         try:
             result = subprocess.run([brew, "--prefix"], capture_output=True, text=True, timeout=5)
+        except (subprocess.TimeoutExpired, OSError):
+            result = None
+        if result is not None and result.returncode == 0 and result.stdout.strip():
             return result.stdout.strip()
-        except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
-            pass
     return "/opt/homebrew" if os.uname().machine == "arm64" else "/usr/local"
 
 
@@ -220,7 +226,7 @@ def load_task_defs(
         if td.handler and td.handler not in KNOWN_HANDLERS:
             known = ", ".join(sorted(KNOWN_HANDLERS)) or "(none registered)"
             raise ValueError(f"Task '{name}': unknown handler '{td.handler}' (known: {known})")
-        if td.frequency not in ("daily", "weekly", "monthly"):
+        if td.frequency not in FREQUENCIES:
             raise ValueError(
                 f"Task '{name}': frequency must be 'daily', 'weekly', or 'monthly', "
                 f"got '{td.frequency}'"
@@ -249,12 +255,19 @@ def load_task_defs(
             # Allowlist, not denylist: `MAC_UPKEEP_EDITOR_CACHE=off` (or `disabled`,
             # or an empty string) used to fall through the denylist and ENABLE a
             # destructive task. Anything not explicitly truthy now disables.
-            td.enabled = env_val.strip().lower() in ("true", "1", "yes", "on")
+            td.enabled = env_val.strip().lower() in TRUTHY
 
         freq_key = f"MAC_UPKEEP_{task_name.upper()}_FREQUENCY"
         freq_val = os.environ.get(freq_key)
         if freq_val is not None:
-            td.frequency = freq_val.lower()
+            # Same values as the TOML check above, failing just as loud: an unknown
+            # value used to be accepted here and run on the weekly threshold.
+            freq = freq_val.strip().lower()
+            if freq not in FREQUENCIES:
+                raise ValueError(
+                    f"{freq_key} must be 'daily', 'weekly', or 'monthly', got {freq_val!r}"
+                )
+            td.frequency = freq
 
     # Resolve variables in command, detect, require_file
     for td in task_defs.values():
@@ -316,6 +329,52 @@ def _string_list(name: str, value: object) -> list[str]:
     return list(value)
 
 
+_EDITOR_CACHE_APP_KEYS = ("name", "process", "min_size_mb", "targets")
+
+
+def _editor_cache_apps(value: object) -> list[dict]:
+    """`[editor_cache]`'s `apps`, each entry checked, or ValueError naming the field.
+
+    The handler deletes what these name, so a malformed entry fails here at load
+    rather than inside the handler at run time, where it became a generic internal
+    error that fed retry backoff. An unknown key is refused too: `target = [...]`
+    would otherwise leave an app with no targets that silently cleans nothing.
+    """
+    if not isinstance(value, dict):
+        raise ValueError(f"editor_cache must be a table, got {value!r}")
+    apps = value.get("apps", [])
+    if not isinstance(apps, list):
+        raise ValueError(f"editor_cache.apps must be a list of tables, got {apps!r}")
+    checked: list[dict] = []
+    for i, app in enumerate(apps):
+        where = f"editor_cache.apps[{i}]"
+        if not isinstance(app, dict):
+            raise ValueError(f"{where} must be a table, got {app!r}")
+        unknown = sorted(set(app) - set(_EDITOR_CACHE_APP_KEYS))
+        if unknown:
+            known = ", ".join(_EDITOR_CACHE_APP_KEYS)
+            raise ValueError(f"{where}.{unknown[0]} is not a known key (known: {known})")
+        for key in ("name", "process"):
+            if not isinstance(app.get(key), str) or not app[key].strip():
+                raise ValueError(f"{where}.{key} must be a non-empty string, got {app.get(key)!r}")
+        size = app.get("min_size_mb", 0)
+        # bool subclasses int, so `min_size_mb = true` would otherwise pass as 1.
+        if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+            raise ValueError(f"{where}.min_size_mb must be an integer >= 0, got {size!r}")
+        targets = _string_list(f"{where}.targets", app.get("targets"))
+        if not targets:
+            raise ValueError(f"{where}.targets must name at least one path")
+        checked.append(
+            {
+                "name": app["name"],
+                "process": app["process"],
+                "min_size_mb": size,
+                "targets": targets,
+            }
+        )
+    return checked
+
+
 def _fetch_via_table(value: object) -> dict[str, list[str]]:
     """`[git_sync.fetch_via]`: host -> non-empty command list, `~` expanded, or ValueError."""
     if not isinstance(value, dict):
@@ -372,7 +431,13 @@ class Config:
             if "enabled" in notif:
                 config.notify = bool(notif["enabled"])
             if "sound" in notif:
-                config.notify_sound = str(notif["sound"])
+                # A string, as the notifier takes it: str() turned `sound = true` into
+                # a sound named "True" that macOS silently does not play.
+                if not isinstance(notif["sound"], str):
+                    raise ValueError(
+                        f"notifications.sound must be a string, got {notif['sound']!r}"
+                    )
+                config.notify_sound = notif["sound"]
 
         # Extract git_sync settings from user config
         if user_data and "git_sync" in user_data:
@@ -390,7 +455,7 @@ class Config:
         # Extract editor_cache app overrides from user config (else handler uses
         # its built-in DEFAULT_APPS).
         if user_data and "editor_cache" in user_data:
-            config.editor_cache_apps = list(user_data["editor_cache"].get("apps", []))
+            config.editor_cache_apps = _editor_cache_apps(user_data["editor_cache"])
 
         # Extract brewfile from user config
         if user_data and "paths" in user_data and "brewfile" in user_data["paths"]:
@@ -399,7 +464,9 @@ class Config:
         # Notification env override
         env_notify = os.environ.get("MAC_UPKEEP_NOTIFY")
         if env_notify is not None:
-            config.notify = env_notify.lower() not in ("false", "0", "no")
+            # The MAC_UPKEEP_<TASK> allowlist: `off`, `disabled` and "" used to
+            # fall through a denylist and turn notifications on.
+            config.notify = env_notify.strip().lower() in TRUTHY
 
         # Brewfile path: env var → config file → HOMEBREW_BUNDLE_FILE → auto-discover
         if os.environ.get("MAC_UPKEEP_BREWFILE"):
