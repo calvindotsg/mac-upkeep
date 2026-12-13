@@ -19,6 +19,9 @@ DEFAULT_CONFIG_PATH = DEFAULT_CONFIG_DIR / "config.toml"
 
 # Python's weekday() order, so index == datetime.weekday().
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+FREQUENCIES = ("daily", "weekly", "monthly")
+# An on/off environment variable is on only for one of these; anything else is off.
+TRUTHY = ("true", "1", "yes", "on")
 
 
 @dataclass
@@ -223,7 +226,7 @@ def load_task_defs(
         if td.handler and td.handler not in KNOWN_HANDLERS:
             known = ", ".join(sorted(KNOWN_HANDLERS)) or "(none registered)"
             raise ValueError(f"Task '{name}': unknown handler '{td.handler}' (known: {known})")
-        if td.frequency not in ("daily", "weekly", "monthly"):
+        if td.frequency not in FREQUENCIES:
             raise ValueError(
                 f"Task '{name}': frequency must be 'daily', 'weekly', or 'monthly', "
                 f"got '{td.frequency}'"
@@ -252,12 +255,19 @@ def load_task_defs(
             # Allowlist, not denylist: `MAC_UPKEEP_EDITOR_CACHE=off` (or `disabled`,
             # or an empty string) used to fall through the denylist and ENABLE a
             # destructive task. Anything not explicitly truthy now disables.
-            td.enabled = env_val.strip().lower() in ("true", "1", "yes", "on")
+            td.enabled = env_val.strip().lower() in TRUTHY
 
         freq_key = f"MAC_UPKEEP_{task_name.upper()}_FREQUENCY"
         freq_val = os.environ.get(freq_key)
         if freq_val is not None:
-            td.frequency = freq_val.lower()
+            # Same values as the TOML check above, failing just as loud: an unknown
+            # value used to be accepted here and run on the weekly threshold.
+            freq = freq_val.strip().lower()
+            if freq not in FREQUENCIES:
+                raise ValueError(
+                    f"{freq_key} must be 'daily', 'weekly', or 'monthly', got {freq_val!r}"
+                )
+            td.frequency = freq
 
     # Resolve variables in command, detect, require_file
     for td in task_defs.values():
@@ -408,7 +418,9 @@ class Config:
         # Notification env override
         env_notify = os.environ.get("MAC_UPKEEP_NOTIFY")
         if env_notify is not None:
-            config.notify = env_notify.lower() not in ("false", "0", "no")
+            # The MAC_UPKEEP_<TASK> allowlist: `off`, `disabled` and "" used to
+            # fall through a denylist and turn notifications on.
+            config.notify = env_notify.strip().lower() in TRUTHY
 
         # Brewfile path: env var → config file → HOMEBREW_BUNDLE_FILE → auto-discover
         if os.environ.get("MAC_UPKEEP_BREWFILE"):

@@ -507,6 +507,39 @@ def test_notify_env_var_overrides_toml(tmp_path, monkeypatch):
     assert config.notify is False
 
 
+@pytest.mark.parametrize("value", ["off", "disabled", "", "none", "false", "0", "no"])
+def test_notify_env_var_allowlist_disables(tmp_path, monkeypatch, value):
+    # Issue #111: the same truthy allowlist as MAC_UPKEEP_<TASK>. `off`, `disabled`
+    # and "" used to fall through the denylist and turn notifications ON.
+    config_file = tmp_path / "config.toml"
+    config_file.write_text("[notifications]\nenabled = true\n")
+    monkeypatch.setenv("MAC_UPKEEP_NOTIFY", value)
+    assert Config.load(config_file).notify is False
+
+
+@pytest.mark.parametrize("value", ["true", "1", "yes", "on", " TRUE "])
+def test_notify_env_var_allowlist_enables(tmp_path, monkeypatch, value):
+    config_file = tmp_path / "config.toml"
+    config_file.write_text("[notifications]\nenabled = false\n")
+    monkeypatch.setenv("MAC_UPKEEP_NOTIFY", value)
+    assert Config.load(config_file).notify is True
+
+
+@pytest.mark.parametrize("value", ["yearly", "", "week"])
+def test_frequency_env_override_invalid_fails_loud(monkeypatch, value):
+    # Issue #111: the TOML path raises on these; the env path used to accept them
+    # silently, and tasks.py then treated the unknown frequency as weekly.
+    monkeypatch.setenv("MAC_UPKEEP_GCLOUD_FREQUENCY", value)
+    with pytest.raises(ValueError, match="MAC_UPKEEP_GCLOUD_FREQUENCY"):
+        Config.load(Path("/nonexistent/config.toml"))
+
+
+def test_frequency_env_override_normalised(monkeypatch):
+    monkeypatch.setenv("MAC_UPKEEP_GCLOUD_FREQUENCY", " Monthly ")
+    config = Config.load(Path("/nonexistent/config.toml"))
+    assert config.get_frequency("gcloud") == "monthly"
+
+
 def test_frequency_env_override(monkeypatch):
     monkeypatch.setenv("MAC_UPKEEP_GCLOUD_FREQUENCY", "weekly")
     config = Config.load(Path("/nonexistent/config.toml"))

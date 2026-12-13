@@ -129,7 +129,9 @@ default until you notice which direction it fails in; do not "simplify" them bac
   *added* `sudo -n`. `bool` subclasses `int`, so `timeout = true` needs the explicit
   `isinstance(value, bool)` rejection.
 - **`MAC_UPKEEP_<TASK>` is an allowlist of truthy strings**, not a denylist of falsy ones.
-  `off`, `disabled` and `""` previously all enabled the task.
+  `off`, `disabled` and `""` previously all enabled the task. `MAC_UPKEEP_NOTIFY` uses the
+  same `TRUTHY` tuple, and `MAC_UPKEEP_<TASK>_FREQUENCY` is checked against `FREQUENCIES`
+  and raises like the TOML field; it still lands after the weekday check (see below).
 
 ### require_file must distinguish "unset" from "resolved to nothing"
 
