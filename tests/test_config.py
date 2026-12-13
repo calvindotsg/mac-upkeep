@@ -401,6 +401,66 @@ def test_load_editor_cache_apps(tmp_path):
     assert app["targets"] == ["~/Library/Application Support/Notion/X"]
 
 
+_GOOD_APP = (
+    'name = "Zed"\nprocess = "zed"\nmin_size_mb = 2048\n'
+    'targets = ["~/Library/Application Support/Zed/node/cache"]\n'
+)
+
+
+@pytest.mark.parametrize(
+    "body,field",
+    [
+        ('editor_cache = "Notion"\n', "editor_cache must be a table"),
+        ('[editor_cache]\napps = "Notion"\n', "editor_cache.apps must be a list of tables"),
+        ("[editor_cache]\napps = [1]\n", r"editor_cache.apps\[0\] must be a table"),
+        ("[[editor_cache.apps]]\n" + _GOOD_APP.replace('name = "Zed"\n', ""), r"\.name"),
+        ("[[editor_cache.apps]]\n" + _GOOD_APP.replace('"Zed"', "1"), r"\.name"),
+        ("[[editor_cache.apps]]\n" + _GOOD_APP.replace('"zed"', '""'), r"\.process"),
+        ("[[editor_cache.apps]]\n" + _GOOD_APP.replace("2048", '"2048"'), r"\.min_size_mb"),
+        ("[[editor_cache.apps]]\n" + _GOOD_APP.replace("2048", "-1"), r"\.min_size_mb"),
+        ("[[editor_cache.apps]]\n" + _GOOD_APP.replace("2048", "true"), r"\.min_size_mb"),
+        ("[[editor_cache.apps]]\n" + _GOOD_APP.replace("2048", "2.5"), r"\.min_size_mb"),
+        (
+            "[[editor_cache.apps]]\n"
+            + _GOOD_APP.replace('["~/Library/Application Support/Zed/node/cache"]', '"~/x/y"'),
+            r"\.targets",
+        ),
+        (
+            "[[editor_cache.apps]]\n"
+            + _GOOD_APP.replace('["~/Library/Application Support/Zed/node/cache"]', "[]"),
+            r"\.targets",
+        ),
+        ("[[editor_cache.apps]]\n" + _GOOD_APP + "target = []\n", r"\.target\b"),
+        (
+            "[[editor_cache.apps]]\n" + _GOOD_APP + "[[editor_cache.apps]]\n" + "name = 'x'\n",
+            r"editor_cache.apps\[1\]",
+        ),
+    ],
+)
+def test_editor_cache_apps_malformed_fails_at_load(tmp_path, body, field):
+    # Issue #110: fail loud at load with the field named, not inside the handler at
+    # run time, where it became a generic internal error feeding retry backoff.
+    cfg_path = tmp_path / "config.toml"
+    cfg_path.write_text(body)
+    with pytest.raises(ValueError, match=field):
+        Config.load(cfg_path)
+
+
+def test_editor_cache_apps_min_size_defaults_to_zero(tmp_path):
+    cfg_path = tmp_path / "config.toml"
+    cfg_path.write_text("[[editor_cache.apps]]\n" + _GOOD_APP.replace("min_size_mb = 2048\n", ""))
+    app = Config.load(cfg_path).editor_cache_apps[0]
+    assert app["min_size_mb"] == 0
+
+
+def test_editor_cache_default_apps_pass_the_validator():
+    # STOP condition from #110: if the built-ins failed, the validator would be wrong.
+    from mac_upkeep.config import _editor_cache_apps
+    from mac_upkeep.editor_cache import DEFAULT_APPS
+
+    assert _editor_cache_apps({"apps": DEFAULT_APPS}) == DEFAULT_APPS
+
+
 def test_load_editor_cache_apps_absent_defaults_empty(tmp_path):
     cfg_path = tmp_path / "config.toml"
     cfg_path.write_text('[tasks.brew_update]\nfrequency = "monthly"\n')
