@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.3.4](https://github.com/calvindotsg/mac-upkeep/compare/v4.3.3...v4.3.4) (2026-12-13)
+
+
+### Bug Fixes
+
+* close five audit gaps in notify, config and env overrides ([#128](https://github.com/calvindotsg/mac-upkeep/issues/128)) ([0874a10](https://github.com/calvindotsg/mac-upkeep/commit/0874a104c06c478dc0caacafc1e45c21184b6b5b))
+
+
+### Documentation
+
+* match CLAUDE.md to what git_sync, output and config do ([#126](https://github.com/calvindotsg/mac-upkeep/issues/126)) ([3236feb](https://github.com/calvindotsg/mac-upkeep/commit/3236feb120afa6daffdba65800dd82f85caef993))
+
 ## [4.3.3](https://github.com/calvindotsg/mac-upkeep/compare/v4.3.2...v4.3.3) (2026-12-12)
 
 
