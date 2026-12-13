@@ -484,6 +484,15 @@ def test_notify_from_toml(tmp_path):
     assert config.notify_sound == "Glass"
 
 
+@pytest.mark.parametrize("value", ["true", "1", '["Glass"]'])
+def test_notify_sound_must_be_a_string(tmp_path, value):
+    # Issue #114: validated at load, not coerced with str().
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(f"[notifications]\nsound = {value}\n")
+    with pytest.raises(ValueError, match="notifications.sound must be a string"):
+        Config.load(config_file)
+
+
 def test_notify_env_var_disables(monkeypatch):
     monkeypatch.setenv("MAC_UPKEEP_NOTIFY", "false")
     config = Config.load(Path("/nonexistent/config.toml"))

@@ -2,10 +2,24 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 from mac_upkeep.notify import detect_terminal_bundle_id, format_summary, notify
 from mac_upkeep.output import TaskResult
+
+
+def _osa(cmd: list[str]) -> tuple[str, list[str]]:
+    """Split an osascript argv into its script text (the -e lines) and its arguments."""
+    lines: list[str] = []
+    i = 1
+    while i < len(cmd) and cmd[i] == "-e":
+        lines.append(cmd[i + 1])
+        i += 2
+    return "\n".join(lines), cmd[i:]
 
 
 def test_notify_sends_osascript_when_no_terminal_notifier():
@@ -19,10 +33,9 @@ def test_notify_sends_osascript_when_no_terminal_notifier():
     mock_run.assert_called_once()
     cmd = mock_run.call_args[0][0]
     assert cmd[0] == "/usr/bin/osascript"
-    script = cmd[2]
+    script, args = _osa(cmd)
     assert "display notification" in script
-    assert '"Message"' in script
-    assert '"Title"' in script
+    assert args == ["Message", "Title", "Submarine"]
 
 
 def test_notify_includes_subtitle():
@@ -32,9 +45,9 @@ def test_notify_includes_subtitle():
     ):
         mock_run.return_value = MagicMock(returncode=0)
         notify("T", "M", subtitle="sub")
-    script = mock_run.call_args[0][0][2]
-    assert "subtitle" in script
-    assert '"sub"' in script
+    script, args = _osa(mock_run.call_args[0][0])
+    assert "subtitle (item 3 of argv)" in script
+    assert args[2] == "sub"
 
 
 def test_notify_includes_sound():
@@ -44,9 +57,9 @@ def test_notify_includes_sound():
     ):
         mock_run.return_value = MagicMock(returncode=0)
         notify("T", "M", sound="Glass")
-    script = mock_run.call_args[0][0][2]
-    assert "sound name" in script
-    assert '"Glass"' in script
+    script, args = _osa(mock_run.call_args[0][0])
+    assert "sound name (item 3 of argv)" in script
+    assert args[2] == "Glass"
 
 
 def test_notify_omits_sound_when_empty():
@@ -56,8 +69,9 @@ def test_notify_omits_sound_when_empty():
     ):
         mock_run.return_value = MagicMock(returncode=0)
         notify("T", "M", sound="")
-    script = mock_run.call_args[0][0][2]
+    script, args = _osa(mock_run.call_args[0][0])
     assert "sound name" not in script
+    assert args == ["M", "T"]
 
 
 def test_notify_returns_false_on_exception():
@@ -235,6 +249,43 @@ def test_notify_test_command_fails_when_notifier_exits_nonzero():
         result = CliRunner().invoke(app, ["notify-test"])
     assert result.exit_code == 1
     assert "Notification failed" in result.output
+
+
+# --- AppleScript injection (issue #114) ---
+
+_PAYLOAD = 'x" & (do shell script "touch /tmp/pwned") & "\\'
+
+
+def test_osascript_values_never_enter_the_script_text():
+    with (
+        patch("mac_upkeep.notify.shutil.which", return_value=None),
+        patch("mac_upkeep.notify.subprocess.run") as mock_run,
+    ):
+        mock_run.return_value = MagicMock(returncode=0)
+        notify(_PAYLOAD + "t", _PAYLOAD + "m", subtitle=_PAYLOAD + "s", sound=_PAYLOAD + "n")
+    script, args = _osa(mock_run.call_args[0][0])
+    assert "do shell script" not in script
+    assert '"' not in script
+    assert args == [_PAYLOAD + "m", _PAYLOAD + "t", _PAYLOAD + "s", _PAYLOAD + "n"]
+
+
+@pytest.mark.skipif(not shutil.which("osacompile"), reason="needs macOS osacompile")
+@pytest.mark.parametrize("subtitle,sound", [("", ""), ("s", ""), ("", "Glass"), ("s", "Glass")])
+def test_osascript_script_compiles(tmp_path, subtitle, sound):
+    # Compiling checks the AppleScript syntax without showing a notification.
+    with (
+        patch("mac_upkeep.notify.shutil.which", return_value=None),
+        patch("mac_upkeep.notify.subprocess.run") as mock_run,
+    ):
+        mock_run.return_value = MagicMock(returncode=0)
+        notify("T", "M", subtitle=subtitle, sound=sound)
+    cmd = mock_run.call_args[0][0]
+    script, args = _osa(cmd)
+    e_args = [a for line in script.split("\n") for a in ("-e", line)]
+    out = tmp_path / "n.scpt"
+    rc = subprocess.run(["osacompile", "-o", str(out), *e_args], capture_output=True).returncode
+    assert rc == 0
+    assert len(args) == 2 + bool(subtitle) + bool(sound)
 
 
 # --- Bundle ID detection tests ---

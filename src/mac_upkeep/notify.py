@@ -43,15 +43,20 @@ def notify(
         except Exception:
             logger.debug("terminal-notifier failed, trying osascript")
 
-    # osascript fallback
-    script = f'display notification "{message}" with title "{title}"'
+    # osascript fallback. The values travel as `on run argv` arguments, never inside
+    # the script text: interpolated, a `"` in a task name or sound ends the string
+    # literal and the rest runs as AppleScript. The script itself is fixed text.
+    args = [message, title]
+    script = "display notification (item 1 of argv) with title (item 2 of argv)"
     if subtitle:
-        script += f' subtitle "{subtitle}"'
+        args.append(subtitle)
+        script += f" subtitle (item {len(args)} of argv)"
     if sound:
-        script += f' sound name "{sound}"'
+        args.append(sound)
+        script += f" sound name (item {len(args)} of argv)"
     try:
         result = subprocess.run(
-            ["/usr/bin/osascript", "-e", script],
+            ["/usr/bin/osascript", "-e", "on run argv", "-e", script, "-e", "end run", *args],
             timeout=5,
             capture_output=True,
         )

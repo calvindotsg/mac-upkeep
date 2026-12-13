@@ -375,7 +375,13 @@ class Config:
             if "enabled" in notif:
                 config.notify = bool(notif["enabled"])
             if "sound" in notif:
-                config.notify_sound = str(notif["sound"])
+                # A string, as the notifier takes it: str() turned `sound = true` into
+                # a sound named "True" that macOS silently does not play.
+                if not isinstance(notif["sound"], str):
+                    raise ValueError(
+                        f"notifications.sound must be a string, got {notif['sound']!r}"
+                    )
+                config.notify_sound = notif["sound"]
 
         # Extract git_sync settings from user config
         if user_data and "git_sync" in user_data:
