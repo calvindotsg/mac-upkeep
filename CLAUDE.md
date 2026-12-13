@@ -28,6 +28,8 @@ cli.py        → Typer app: run, tasks, init, show-config, setup, status (dashb
 output.py     → TaskResult dataclass, Rich Live table TUI (interactive), Python logging
                 (non-interactive), strip_control_sequences() (shared sanitiser)
 notify.py     → macOS notifications via terminal-notifier (preferred) / osascript (fallback)
+git_sync.py   → git_sync handler: fetch + merge --ff-only @{upstream}, repo-config hardening
+editor_cache.py → editor_cache handler: Electron/editor caches mole's classifier misses
 ```
 
 Entry point: `mac_upkeep.cli:app` (registered in pyproject.toml `[project.scripts]`).
@@ -36,7 +38,7 @@ Task execution order defined in `defaults.toml` `[run] order`. Users override in
 
 ### Adding a task
 
-Add a `[tasks.<name>]` entry to `defaults.toml`. No Python code changes needed. Fields that match `TaskDef` defaults can be omitted (weekly frequency, enabled, no sudo, no shell, 300s timeout). Run `uv run pytest` to validate. If the task requires a binary not in PATH, set `detect` to the binary name.
+Add a `[tasks.<name>]` entry to `defaults.toml`. No Python code changes needed. Fields that match `TaskDef` defaults can be omitted (weekly frequency, enabled, no sudo, no shell, 300s timeout). Run `uv run pytest` to validate. `detect` defaults to the command's first word; set it only when that word is not the binary to look for (e.g. `fisher`, a fish function, uses `detect = "fish"`).
 
 ## Key Patterns
 
@@ -144,7 +146,7 @@ directory (launchd already provides `/`).
 
 A repo's own `.git/config` can make git execute a command, and `safe.directory` does not
 help — it keys on ownership, and an extracted archive is owned by the invoking user.
-`_run_git` therefore prepends `_trusted_overrides()` to **every** call, not just `pull`:
+`_run_git` therefore prepends `_trusted_overrides()` to **every** call, not just the merge:
 `git status --porcelain`, the `skip_dirty` *safety* check, is itself enough to trigger
 `core.fsmonitor` and filter drivers. All sinks below were verified to fire on git 2.55.
 
@@ -155,11 +157,11 @@ help — it keys on ownership, and an extracted archive is owned by the invoking
   working block for `core.gitProxy` — `-c core.gitProxy=` does **not** disable it), plus
   `merge.verifySignatures=false` and all four `gpg.<format>.program` keys.
 - **Signature verification is an execution sink** (run-2 F2-01, HIGH). A repo that sets
-  `merge.verifySignatures = true` makes `pull` verify the incoming commit, and git runs
+  `merge.verifySignatures = true` makes `git merge` verify the incoming commit, and git runs
   `gpg.<format>.program` to do it. `gpg.program` is the openpgp synonym; `gpg.format`
   selects between `gpg.openpgp.program`, `gpg.x509.program` and `gpg.ssh.program`, so all
   four are pinned. This one belongs in the **static** half, not the inherited half: an
-  unattended `--ff-only` pull has no legitimate signature to verify, so there is no user
+  unattended `--ff-only` merge has no legitimate signature to verify, so there is no user
   value to preserve. Two reproduction attempts gave the *wrong* answer first — an unsigned
   upstream commit makes the payload inert (git only calls a verifier when a signature
   exists, so forge a `gpgsig` header), and a local-path upstream is refused by
@@ -270,7 +272,7 @@ OSC-8 hyperlink with attacker-chosen target and anchor text inside our own failu
 colour codes. It deliberately does **not** touch `[` — markup is handled by `Text`, not by
 escaping.
 
-**Sanitise at the sink, never at the source.** `Output._clean()` is applied inside
+**Sanitise at the sink, never at the source.** `output._clean()` is applied inside
 `task_done`, `task_debug` and `summary`, so a caller cannot forget. Sanitising in the caller
 is what failed: `git_sync` passed the remote's message through the sanitiser and then placed
 the repository's own *directory name* beside it verbatim, and a macOS filename may contain
