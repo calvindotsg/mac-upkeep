@@ -176,6 +176,67 @@ def test_notify_falls_back_to_osascript_on_terminal_notifier_failure():
     assert call_count == 2
 
 
+# --- non-zero exit codes (issue #109) ---
+
+
+def _by_argv(tn_rc: int, osa_rc: int):
+    """Answer each notifier by argv[0], so the order of calls cannot drift."""
+    calls: list[str] = []
+
+    def run(cmd, *args, **kwargs):
+        calls.append(cmd[0])
+        rc = tn_rc if cmd[0] == "terminal-notifier" else osa_rc
+        return MagicMock(returncode=rc, stdout=b"", stderr=b"")
+
+    return run, calls
+
+
+def test_osascript_nonzero_exit_returns_false():
+    run, calls = _by_argv(tn_rc=0, osa_rc=1)
+    with (
+        patch("mac_upkeep.notify.shutil.which", return_value=None),
+        patch("mac_upkeep.notify.subprocess.run", side_effect=run),
+    ):
+        assert notify("T", "M") is False
+    assert calls == ["/usr/bin/osascript"]
+
+
+def test_terminal_notifier_nonzero_exit_falls_back_to_osascript():
+    run, calls = _by_argv(tn_rc=1, osa_rc=0)
+    with (
+        patch("mac_upkeep.notify.shutil.which", return_value="/usr/local/bin/terminal-notifier"),
+        patch("mac_upkeep.notify.subprocess.run", side_effect=run),
+    ):
+        assert notify("T", "M") is True
+    assert calls == ["terminal-notifier", "/usr/bin/osascript"]
+
+
+def test_both_notifiers_nonzero_exit_returns_false():
+    run, calls = _by_argv(tn_rc=1, osa_rc=1)
+    with (
+        patch("mac_upkeep.notify.shutil.which", return_value="/usr/local/bin/terminal-notifier"),
+        patch("mac_upkeep.notify.subprocess.run", side_effect=run),
+    ):
+        assert notify("T", "M") is False
+    assert calls == ["terminal-notifier", "/usr/bin/osascript"]
+
+
+def test_notify_test_command_fails_when_notifier_exits_nonzero():
+    from typer.testing import CliRunner
+
+    from mac_upkeep.cli import app
+
+    run, _ = _by_argv(tn_rc=1, osa_rc=1)
+    with (
+        patch("mac_upkeep.notify.shutil.which", return_value="/usr/local/bin/terminal-notifier"),
+        patch("mac_upkeep.notify.subprocess.run", side_effect=run),
+        patch("mac_upkeep.cli.detect_terminal_bundle_id", return_value="com.apple.Terminal"),
+    ):
+        result = CliRunner().invoke(app, ["notify-test"])
+    assert result.exit_code == 1
+    assert "Notification failed" in result.output
+
+
 # --- Bundle ID detection tests ---
 
 
