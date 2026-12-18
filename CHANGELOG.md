@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.3.5](https://github.com/calvindotsg/mac-upkeep/compare/v4.3.4...v4.3.5) (2026-12-17)
+
+
+### Miscellaneous
+
+* **deps-dev:** bump ruff from 0.17.6 to 0.17.7 in the python group ([#130](https://github.com/calvindotsg/mac-upkeep/issues/130)) ([d4e0630](https://github.com/calvindotsg/mac-upkeep/commit/d4e063036127ca1717d9dc39d686e72adc7ad11d))
+
+
+### CI/CD
+
+* bump the actions group with 2 updates ([#129](https://github.com/calvindotsg/mac-upkeep/issues/129)) ([5c1288f](https://github.com/calvindotsg/mac-upkeep/commit/5c1288f920aa58f1b8da5f4300123d8d4f7bb918))
+
 ## [4.3.4](https://github.com/calvindotsg/mac-upkeep/compare/v4.3.3...v4.3.4) (2026-12-13)
 
 
