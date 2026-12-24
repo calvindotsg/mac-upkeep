@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
 import subprocess
+import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -881,3 +883,36 @@ def test_anchor_ignored_when_frequency_is_not_weekly():
     config.task_defs["brew_update"].frequency = "daily"
     last = datetime(2026, 9, 20, 13, 25)
     assert _frequency_due("brew_update", config, last) == last + timedelta(hours=20)
+
+
+# --- a failed task's own words reach the log without --debug ---
+
+
+def _run_failing(output, script):
+    with patch("mac_upkeep.tasks.shutil.which", return_value=sys.executable):
+        return run_task(
+            "brew_update", [sys.executable, "-c", script], config=Config.load(), output=output
+        )
+
+
+def test_failed_task_output_is_logged_without_debug(caplog):
+    with caplog.at_level(logging.INFO, logger="mac_upkeep"):
+        result = _run_failing(
+            Output(interactive=False), "import sys; print('why-it-failed'); sys.exit(4)"
+        )
+    assert result.reason == "exit code 4"
+    assert "why-it-failed" in caplog.text
+
+
+def test_failed_task_output_is_the_last_ten_lines(caplog):
+    script = "import sys; [print(f'line-{i:02}') for i in range(30)]; sys.exit(1)"
+    with caplog.at_level(logging.INFO, logger="mac_upkeep"):
+        _run_failing(Output(interactive=False), script)
+    logged = [r.getMessage().split()[-1] for r in caplog.records]
+    assert logged == [f"line-{i}" for i in range(20, 30)]
+
+
+def test_successful_task_output_stays_at_debug(caplog):
+    with caplog.at_level(logging.INFO, logger="mac_upkeep"):
+        _run_failing(Output(interactive=False), "print('all-good')")
+    assert "all-good" not in caplog.text

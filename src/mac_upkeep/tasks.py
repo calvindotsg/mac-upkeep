@@ -96,8 +96,8 @@ _TERM_GRACE_SECONDS = 10
 
 # Deliberately NOT `start_new_session=True` + `os.killpg`. Signalling the whole
 # process group would also reach grandchildren, but it detaches the child from the
-# controlling terminal -- and cli.py's SIGINT handler only logs and exits 130, it
-# does not forward. So a Ctrl-C would leave `brew` running with nothing to stop it:
+# controlling terminal -- and cli.py's SIGINT handler reaches only the direct child
+# (the SystemExit branch below). So a Ctrl-C could leave grandchildren running:
 # the same class of orphaned-mid-transaction bug this function exists to prevent.
 # The current behaviour already signals only the direct child, so keeping that is
 # not a regression, and Homebrew handles SIGTERM by design.
@@ -129,8 +129,25 @@ def _run_guarded(
                 proc.kill()
                 stdout, stderr = proc.communicate()
             raise subprocess.TimeoutExpired(cmd, timeout, output=stdout, stderr=stderr) from None
+        except SystemExit:
+            # Our own signal handler. Popen.__exit__ would wait for the child with no
+            # limit, so an interrupted run hung until launchd killed it, before its
+            # summary. Wind the child down the same way a timeout does.
+            proc.terminate()
+            try:
+                proc.communicate(timeout=grace)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+            raise
         return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
+
+# Reason on the result of a task that a signal cut short.
+INTERRUPTED = "interrupted"
+
+# How much of a failed task's own output reaches the log without --debug.
+_FAILURE_TAIL_LINES = 10
 
 # Failed tasks back off 1h, 2h, 4h, ... capped at their own frequency threshold.
 # Without this a permanently-failing task re-runs on every invocation (RunAtLoad,
@@ -458,6 +475,8 @@ def run_task(
             else:
                 logger.debug("  %s", line)
     if result.returncode != 0:
+        if output is not None:
+            output.failure_output(name, raw_output.splitlines()[-_FAILURE_TAIL_LINES:])
         return TaskResult(
             name, "failed", reason=f"exit code {result.returncode}", duration=duration
         )
@@ -613,6 +632,14 @@ def run_all_tasks(
                     force_tasks=force_tasks,
                 )
             )
+        except SystemExit:
+            # A signal ends the run, but the task it cut must not vanish from the
+            # summary. No retry backoff: the task did not fail, so the next run may
+            # take it at once.
+            r = TaskResult(task_name, "failed", reason=INTERRUPTED)
+            output.task_done(r)
+            results.append(r)
+            raise
         except Exception as exc:  # noqa: BLE001 - deliberate per-task backstop
             logger.debug("task %s raised", task_name, exc_info=True)
             r = TaskResult(task_name, "failed", reason=f"internal error: {exc}")

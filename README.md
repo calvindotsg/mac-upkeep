@@ -235,7 +235,7 @@ git_sync sets `GIT_TERMINAL_PROMPT=0` and a no-op `GIT_ASKPASS` default (user-se
 
 ### Notifications
 
-After a run in which a task ran or failed, mac-upkeep posts a macOS notification with a summary. It uses [terminal-notifier](https://github.com/julienXX/terminal-notifier) if you have it, and clicking the notification then opens the log. Without it, mac-upkeep falls back to `osascript`. A run that skips every task stays silent, and so does `--dry-run`.
+After a run in which a task ran or failed, mac-upkeep posts a macOS notification with a summary. It uses [terminal-notifier](https://github.com/julienXX/terminal-notifier) if you have it, and clicking the notification then opens the log. Without it, mac-upkeep falls back to `osascript`. A run that skips every task stays silent, and so does `--dry-run`. A run that is interrupted, or whose config file has an error, also posts one.
 
 ```toml
 [notifications]
