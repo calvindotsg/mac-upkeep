@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.3.6](https://github.com/calvindotsg/mac-upkeep/compare/v4.3.5...v4.3.6) (2026-12-24)
+
+
+### Bug Fixes
+
+* report interrupted runs, failed tasks and config errors ([#132](https://github.com/calvindotsg/mac-upkeep/issues/132)) ([c62bd7a](https://github.com/calvindotsg/mac-upkeep/commit/c62bd7a914ff2adcebcd192a1b779637e8b249cd))
+
 ## [4.3.5](https://github.com/calvindotsg/mac-upkeep/compare/v4.3.4...v4.3.5) (2026-12-17)
 
 
