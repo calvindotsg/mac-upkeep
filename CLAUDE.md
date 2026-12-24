@@ -84,6 +84,7 @@ Because only successes write to `last-run.json`, a task that *always* fails neve
 ### Output and notifications
 
 - **Interactive detection**: `sys.stdout.isatty()` switches between Rich Live table and Python logging. Same code path, different presentation.
+- **A failed command's last 10 output lines go to the log at warning level** (`Output.failure_output`), because debug output is dropped under launchd and "exit code 1" alone cannot be diagnosed afterwards. They are indented and prefixed `<task>:`, so a log reader matching `<task> exit code N` never matches a task's own text.
 - **Rich Live TUI state separation**: `_TaskState` holds status/reason/duration; `_generate_table()` renders. Debug output scrolls ABOVE the pinned table via `self._live.console.print()` — never put debug content into `_TaskState`.
 - **Notifications fire on activity**: `notify()` is called when at least one task ran or failed, regardless of `output.interactive`. Suppressed when all tasks skip (e.g., RunAtLoad boot with recent timestamps). The headless + notification + click-to-act pattern means notifications are the user's feedback channel for scheduled runs.
 - **terminal-notifier preferred**: `shutil.which("terminal-notifier")` tries the richer tool first. Fallback to osascript loses `-group` (dedup), `-activate` (focus terminal), `-open` (click action).
@@ -293,6 +294,15 @@ trigger), `run_all_tasks` wraps each task in a catch-all, and `cli.run` passes i
 Under launchd the notification is the user's only feedback channel, and `summary()` is what
 exits the Rich `Live` context. The dead `CalledProcessError` branch was removed — `check=True`
 is never passed, so it read as coverage that did not exist.
+
+A signal is the one thing that does end the run: `_handle_signal` raises `SystemExit`, which is
+not an `Exception`. `_run_guarded` winds the child down as a timeout does, `run_all_tasks` records
+the cut task as failed with reason `interrupted` (no retry backoff, it did not fail), and
+`cli._run_locked` re-raises only after the summary and the notification.
+
+A config that does not load stops the run before any of this, so `run` catches it itself, logs
+`config error: ...`, notifies and exits 1. `MAC_UPKEEP_NOTIFY=false` still silences it; the
+file's own `[notifications]` does not, because the file is what could not be read.
 
 ### mole runs as the invoking user (4.0.0)
 

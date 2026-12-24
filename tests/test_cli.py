@@ -493,3 +493,75 @@ def test_dry_run_ignores_the_lock():
         result = runner.invoke(app, ["run", "--dry-run"])
     assert result.exit_code == 0, result.output
     run_mock.assert_called_once()
+
+
+# --- interrupted runs and config errors reach the summary and the notifier ---
+
+
+def _enable_only(monkeypatch, notify_mock):
+    monkeypatch.setattr("mac_upkeep.cli.notify", notify_mock)
+    monkeypatch.setattr("mac_upkeep.tasks.shutil.which", lambda _c: "/usr/bin/true")
+
+
+def test_interrupted_task_is_reported_as_failed(monkeypatch, caplog):
+    """A signal during a task must not read as a clean, complete run."""
+    notify_mock = MagicMock()
+    _enable_only(monkeypatch, notify_mock)
+    monkeypatch.setattr("mac_upkeep.tasks._run_guarded", MagicMock(side_effect=SystemExit(130)))
+    with caplog.at_level("INFO", logger="mac_upkeep"):
+        result = runner.invoke(app, ["run", "--force", "brew_update"])
+    assert result.exit_code == 130
+    assert "0 ran, 0 skipped, 1 failed" in caplog.text
+    assert "brew_update interrupted" in caplog.text
+    notify_mock.assert_called_once()
+    assert notify_mock.call_args[0][0] == "mac-upkeep: 1 failed"
+    assert notify_mock.call_args[1]["subtitle"] == "brew_update"
+
+
+def test_interrupt_does_not_start_retry_backoff(monkeypatch):
+    from mac_upkeep import tasks
+
+    _enable_only(monkeypatch, MagicMock())
+    monkeypatch.setattr("mac_upkeep.tasks._run_guarded", MagicMock(side_effect=SystemExit(130)))
+    assert runner.invoke(app, ["run", "--force", "brew_update"]).exit_code == 130
+    assert tasks._load_retry_state() == {}
+    assert tasks._load_state() == {}
+
+
+def test_interrupt_between_tasks_is_still_a_failure(monkeypatch):
+    notify_mock = MagicMock()
+    monkeypatch.setattr("mac_upkeep.cli.notify", notify_mock)
+    monkeypatch.setattr("mac_upkeep.cli.run_all_tasks", MagicMock(side_effect=SystemExit(130)))
+    assert runner.invoke(app, ["run"]).exit_code == 130
+    notify_mock.assert_called_once()
+    assert notify_mock.call_args[0][0] == "mac-upkeep: 1 failed"
+
+
+def _write_bad_config():
+    from mac_upkeep import config
+
+    config.DEFAULT_CONFIG_PATH.write_text('[tasks.gcloud]\nenabled = "false"\n')
+
+
+def test_config_error_notifies_and_exits_one(monkeypatch, caplog):
+    """A bad config stops every task, so it must not stop in silence."""
+    notify_mock = MagicMock()
+    monkeypatch.setattr("mac_upkeep.cli.notify", notify_mock)
+    _write_bad_config()
+    result = runner.invoke(app, ["run"])
+    assert result.exit_code == 1
+    notify_mock.assert_called_once()
+    title, message = notify_mock.call_args[0]
+    assert title == "mac-upkeep: config error"
+    assert "enabled" in message
+    assert "config error:" in caplog.text
+
+
+def test_config_error_stays_silent_for_dry_run_and_env_off(monkeypatch):
+    notify_mock = MagicMock()
+    monkeypatch.setattr("mac_upkeep.cli.notify", notify_mock)
+    _write_bad_config()
+    assert runner.invoke(app, ["run", "--dry-run"]).exit_code == 1
+    monkeypatch.setenv("MAC_UPKEEP_NOTIFY", "false")
+    assert runner.invoke(app, ["run"]).exit_code == 1
+    notify_mock.assert_not_called()

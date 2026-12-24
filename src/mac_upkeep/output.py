@@ -236,6 +236,18 @@ class Output:
         else:
             logger.debug("  %s", line)
 
+    def failure_output(self, name: str, lines: list[str]) -> None:
+        """Log the last lines a failed task printed, where task_debug did not show them.
+
+        An interactive run and a --debug run have already printed every line. Under
+        launchd this is the only place the cause of an "exit code 1" is kept. The
+        leading spaces keep a line from reading as one of our own "<task> exit code N".
+        """
+        if self.interactive or self.debug:
+            return
+        for line in lines:
+            logger.warning("  %s: %s", _clean(name), _clean(line))
+
     def summary(self, results: list[TaskResult]) -> None:
         ok = [r for r in results if r.status == "ok"]
         skipped = [r for r in results if r.status == "skipped"]

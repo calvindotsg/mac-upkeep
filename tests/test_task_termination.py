@@ -176,3 +176,33 @@ def test_sigkill_is_what_the_old_path_used(tmp_path):
         proc.wait(timeout=0.5)
     proc.kill()
     assert proc.wait(timeout=10) == -signal.SIGKILL
+
+
+def test_our_own_exit_winds_the_child_down_instead_of_waiting_for_it(tmp_path):
+    """cli's signal handler raises SystemExit here; Popen.__exit__ alone waits forever."""
+    started, cleaned = tmp_path / "started", tmp_path / "cleaned"
+    script = _HANDLES_SIGTERM.replace("time.sleep(60)", "time.sleep(15)")
+
+    def _exit_once_started(_s, _f):
+        sys.exit(130)
+
+    previous = signal.signal(signal.SIGALRM, _exit_once_started)
+    signal.setitimer(signal.ITIMER_REAL, _TIMEOUT)
+    began = time.monotonic()
+    try:
+        with pytest.raises(SystemExit):
+            _run_guarded(
+                _child(script, started, cleaned),
+                timeout=30,
+                grace=_GRACE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                stdin=subprocess.DEVNULL,
+            )
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+    assert started.exists(), "child never got going -- the test proves nothing"
+    assert cleaned.read_text() == "cleanup ran"
+    assert time.monotonic() - began < 10

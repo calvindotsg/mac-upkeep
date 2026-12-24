@@ -21,6 +21,7 @@ import typer
 from mac_upkeep.config import (
     DEFAULT_CONFIG_DIR,
     DEFAULT_CONFIG_PATH,
+    TRUTHY,
     Config,
     TaskDef,
     _build_variables,
@@ -32,6 +33,7 @@ from mac_upkeep.config import (
 from mac_upkeep.notify import detect_terminal_bundle_id, format_summary, notify
 from mac_upkeep.output import Output, TaskResult
 from mac_upkeep.tasks import (
+    INTERRUPTED,
     TASKS,
     _load_state,
     format_last_run,
@@ -145,12 +147,19 @@ def run(
 
     pnpm, mo_optimize and editor_cache ship disabled; enable them in config.
 
-    Exit codes: 0 = completed (some tasks may be skipped), 130 = interrupted.
+    Exit codes: 0 = completed (some tasks may be skipped), 1 = config error or
+    aborted, 130 = interrupted.
     Only one run at a time: a run that finds another in progress does nothing,
     prints "another run is in progress" to stderr, and exits 0 -- even with --force.
     """
     _setup_logging(debug)
-    config = Config.load()
+    try:
+        config = Config.load()
+    except Exception as exc:  # any unreadable or invalid config: no task may run on a guess
+        logging.getLogger("mac_upkeep").error("config error: %s", exc)
+        if not dry_run and _notify_on_config_error():
+            notify("mac-upkeep: config error", f"No task ran. {exc}", open_url=_log_url())
+        raise typer.Exit(1) from None
     output = Output(debug=debug)
 
     # Validate and convert --force option. Names are normalised the same way task
@@ -182,6 +191,21 @@ def run(
         raise typer.Exit(1)
 
 
+def _log_url() -> str:
+    return f"file://{get_brew_prefix()}/var/log/mac-upkeep.log"
+
+
+def _notify_on_config_error() -> bool:
+    """Whether to notify when the config itself did not load, so `config.notify` is unknown.
+
+    MAC_UPKEEP_NOTIFY decides if set, as in Config.load(). The file's own
+    `[notifications] enabled` is not consulted: the file is what could not be trusted,
+    and a silent stop of all maintenance is the worse mistake.
+    """
+    env_notify = os.environ.get("MAC_UPKEEP_NOTIFY")
+    return env_notify is None or env_notify.strip().lower() in TRUTHY
+
+
 def _run_locked(
     config: Config, output: Output, *, dry_run: bool, force_set: set[str] | None
 ) -> bool:
@@ -194,10 +218,17 @@ def _run_locked(
     # what exits the Rich Live context -- skipping it leaves the cursor hidden.
     results: list[TaskResult] = []
     aborted = False
+    interrupted: SystemExit | None = None
     try:
         run_all_tasks(
             config=config, output=output, dry_run=dry_run, force_tasks=force_set, results=results
         )
+    except SystemExit as exc:
+        # _handle_signal exits through here, and SystemExit is not an Exception. The
+        # exit is re-raised below, after the summary and the notification.
+        interrupted = exc
+        if not any(r.reason == INTERRUPTED for r in results):  # the signal fell between tasks
+            results.append(TaskResult("mac-upkeep", "failed", reason=INTERRUPTED))
     except Exception as exc:
         aborted = True
         logging.getLogger("mac_upkeep").exception("mac-upkeep aborted")
@@ -212,8 +243,6 @@ def _run_locked(
     has_activity = any(r.status in ("ok", "failed") for r in results)
     if config.notify and not dry_run and has_activity:
         title, message, subtitle = format_summary(results)
-        brew_prefix = get_brew_prefix()
-        log_url = f"file://{brew_prefix}/var/log/mac-upkeep.log"
         bundle_id = detect_terminal_bundle_id()
         notify(
             title,
@@ -221,9 +250,11 @@ def _run_locked(
             subtitle=subtitle,
             sound=config.notify_sound,
             activate_bundle_id=bundle_id,
-            open_url=log_url,
+            open_url=_log_url(),
         )
 
+    if interrupted is not None:
+        raise interrupted
     return aborted
 
 
