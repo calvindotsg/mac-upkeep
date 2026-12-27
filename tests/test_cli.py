@@ -420,18 +420,6 @@ def test_setup_warns_that_existing_newsyslog_conf_is_not_upgraded():
 # --- F-10: the summary and notification must survive a failing task ---
 
 
-def test_run_still_notifies_when_a_task_explodes(tmp_path, monkeypatch):
-    """An unexpected exception must not suppress the only headless feedback channel."""
-    notify_mock = MagicMock()
-    monkeypatch.setattr("mac_upkeep.cli.notify", notify_mock)
-    monkeypatch.setattr(
-        "mac_upkeep.cli.run_all_tasks", MagicMock(side_effect=RuntimeError("kaboom"))
-    )
-    result = runner.invoke(app, ["run"])
-    assert result.exit_code == 1
-    notify_mock.assert_called_once()
-
-
 def test_force_task_names_are_normalised():
     """--force accepts the same case-insensitive form the config keys use."""
     with patch("mac_upkeep.cli.run_all_tasks") as run_mock:

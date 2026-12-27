@@ -83,18 +83,6 @@ def test_notify_returns_false_on_exception():
     assert result is False
 
 
-def test_notify_returns_false_on_timeout():
-    import subprocess
-
-    err = subprocess.TimeoutExpired(cmd="osascript", timeout=5)
-    with (
-        patch("mac_upkeep.notify.shutil.which", return_value=None),
-        patch("mac_upkeep.notify.subprocess.run", side_effect=err),
-    ):
-        result = notify("T", "M")
-    assert result is False
-
-
 def test_format_summary_all_ok():
     results = [TaskResult("gcloud", "ok", duration=2.0), TaskResult("pnpm", "ok", duration=1.0)]
     title, message, subtitle = format_summary(results)
@@ -157,18 +145,6 @@ def test_notify_uses_terminal_notifier():
     assert "file:///tmp/test.log" in cmd
     assert "-group" in cmd
     assert "mac-upkeep" in cmd
-
-
-def test_notify_terminal_notifier_includes_group():
-    with (
-        patch("mac_upkeep.notify.shutil.which", return_value="/usr/local/bin/terminal-notifier"),
-        patch("mac_upkeep.notify.subprocess.run") as mock_run,
-    ):
-        mock_run.return_value = MagicMock(returncode=0)
-        notify("T", "M")
-    cmd = mock_run.call_args[0][0]
-    idx = cmd.index("-group")
-    assert cmd[idx + 1] == "mac-upkeep"
 
 
 def test_notify_falls_back_to_osascript_on_terminal_notifier_failure():

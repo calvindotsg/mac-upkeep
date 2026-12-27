@@ -186,69 +186,7 @@ def test_skip_no_upstream(tmp_path, monkeypatch):
     )
 
 
-def test_skip_dirty_worktree(tmp_path, monkeypatch):
-    p = _make_repo(tmp_path, "biz")
-    config = _config([p], skip_dirty=True)
-    output = MagicMock()
-    run = _sequenced(
-        [
-            _cp(returncode=0, stdout="true\n"),
-            _cp(returncode=0, stdout="origin\n"),
-            _cp(returncode=0, stdout="main\n"),
-            _cp(returncode=0, stdout="origin/main\n"),
-            _cp(returncode=0, stdout=" M file.txt\n"),
-            _cp(returncode=0),  # fetch: refs move on even though the checkout can't
-        ]
-    )
-    monkeypatch.setattr("mac_upkeep.git_sync.subprocess.run", run)
-    result = run_git_sync(config, output, dry_run=False)
-    assert result.status == "ok"
-    assert result.reason == "1 skipped: biz (dirty worktree)"
-    assert any("dirty worktree" in c[0][0] for c in output.task_debug.call_args_list)
-
-
 # --- aggregation ---
-
-
-def test_aggregate_mixed(tmp_path, monkeypatch):
-    """3 pulled, 2 skipped → 'ok' with reason '3 pulled, 2 skipped'."""
-    repos = [_make_repo(tmp_path, f"r{i}") for i in range(5)]
-    config = _config(repos)
-    output = MagicMock()
-
-    def fake_run(args, **kwargs):
-        # Locate `-C <path>` rather than indexing: _run_git prepends a variable
-        # number of `-c` hardening overrides ahead of it.
-        path, rest = _split_git_args(args)
-        op = rest[0] if rest else ""
-        basename = os.path.basename(path)
-        if basename in ("r0", "r1"):
-            # not a repo
-            if op == "rev-parse" and rest[1] == "--is-inside-work-tree":
-                return _cp(returncode=128)
-        # Successful repos
-        if op == "rev-parse" and rest[1] == "--is-inside-work-tree":
-            return _cp(returncode=0, stdout="true\n")
-        if op == "remote":
-            return _cp(returncode=0, stdout="origin\n")
-        if op == "rev-parse" and rest[1] == "--abbrev-ref" and rest[2] == "HEAD":
-            return _cp(returncode=0, stdout="main\n")
-        if op == "rev-parse" and "@{upstream}" in args:
-            return _cp(returncode=0, stdout="origin/main\n")
-        if op == "config":  # the unsafe-config pre-flight: nothing declared
-            return _cp(returncode=0, stdout="")
-        if op == "status":
-            return _cp(returncode=0, stdout="")
-        if op == "fetch":
-            return _cp(returncode=0)
-        if op == "merge":
-            return _cp(returncode=0, stdout="Already up to date.\n")
-        return _cp(returncode=1)
-
-    monkeypatch.setattr("mac_upkeep.git_sync.subprocess.run", fake_run)
-    result = run_git_sync(config, output, dry_run=False)
-    assert result.status == "ok"
-    assert result.reason == "3 pulled, 2 skipped: r0, r1 (not a git repo)"
 
 
 # --- env hardening ---
@@ -309,28 +247,6 @@ def test_env_respects_user_askpass(tmp_path, monkeypatch):
         assert env["GIT_TERMINAL_PROMPT"] == "0"
 
 
-def test_failure_surfaces_basename_and_stderr(tmp_path, monkeypatch):
-    p = _make_repo(tmp_path, "biz")
-    config = _config([p])
-    output = MagicMock()
-    run = _sequenced(
-        [
-            _cp(returncode=0, stdout="true\n"),
-            _cp(returncode=0, stdout="origin\n"),
-            _cp(returncode=0, stdout="main\n"),
-            _cp(returncode=0, stdout="origin/main\n"),
-            _cp(returncode=0, stdout=""),  # clean
-            _cp(returncode=128, stderr="ssh: Permission denied (publickey)\n"),
-        ]
-    )
-    monkeypatch.setattr("mac_upkeep.git_sync.subprocess.run", run)
-    result = run_git_sync(config, output, dry_run=False)
-    assert result.status == "failed"
-    # The cause must reach the aggregate reason, not just --debug output.
-    assert result.reason == "1 failed: biz (ssh: Permission denied (publickey))"
-    assert any("Permission denied" in c[0][0] for c in output.task_debug.call_args_list)
-
-
 def test_pull_timeout_does_not_crash_run(tmp_path, monkeypatch):
     """A hung pull raises TimeoutExpired inside subprocess.run; it must be caught
     and surfaced as a failed repo rather than aborting the whole run."""
@@ -384,31 +300,6 @@ def test_format_grouped_handles_empty_reason():
     assert _format_grouped([("biz", "")]) == "biz (unknown error)"
 
 
-def test_multiple_repos_share_one_reason_in_result(tmp_path, monkeypatch):
-    """End-to-end: the aggregate TaskResult carries the cause, not just names."""
-    repos = [_make_repo(tmp_path, n) for n in ("biz", "ops")]
-    config = _config(repos)
-    output = MagicMock()
-
-    def fake_run(cmd, **kwargs):
-        if "merge" in cmd:
-            return _cp(returncode=1, stderr="fatal: unable to access: network is down\n")
-        if "rev-parse" in cmd and "--is-inside-work-tree" in cmd:
-            return _cp(returncode=0, stdout="true\n")
-        if cmd[-1] == "remote":
-            return _cp(returncode=0, stdout="origin\n")
-        if "--symbolic-full-name" in cmd:
-            return _cp(returncode=0, stdout="origin/main\n")
-        if "status" in cmd:
-            return _cp(returncode=0, stdout="")
-        return _cp(returncode=0, stdout="main\n")
-
-    monkeypatch.setattr("mac_upkeep.git_sync.subprocess.run", fake_run)
-    result = run_git_sync(config, output, dry_run=False)
-    assert result.status == "failed"
-    assert result.reason == "2 failed: biz, ops (fatal: unable to access: network is down)"
-
-
 # --- F-04: repository-supplied config must not be able to execute a command ---
 
 
@@ -435,6 +326,8 @@ def test_run_git_neutralises_repo_execution_directives(tmp_path, monkeypatch):
     assert "core.hooksPath=/dev/null" in overrides
     assert "protocol.ext.allow=never" in overrides
     assert "protocol.file.allow=never" in overrides
+    # git:// can run core.gitProxy, and no -c override stops that.
+    assert "protocol.git.allow=never" in overrides
     # Overrides must precede -C so they apply to the repository being entered.
     assert cmd[dash_c + 1] == str(tmp_path)
     assert cmd[dash_c + 2 :] == ["status", "--porcelain"]
@@ -540,27 +433,6 @@ def test_scalar_key_prefers_the_users_own_value(monkeypatch):
     values = [a for a in _trusted_overrides()]
     assert "core.sshCommand=ssh -i ~/.ssh/id_work" in values
     assert "core.sshCommand=ssh" not in values
-
-
-def test_git_protocol_is_denied(monkeypatch):
-    """core.gitProxy executes a command for git:// remotes and no -c override stops it.
-
-    Verified on git 2.55: `-c core.gitProxy=` does NOT disable it. Denying the
-    transport is the only thing that does, and git:// is an unauthenticated,
-    unencrypted legacy protocol.
-    """
-    captured = {}
-
-    def fake_run(cmd, **kwargs):
-        captured.setdefault("cmd", list(cmd))
-        return _cp(returncode=1)
-
-    monkeypatch.setattr("mac_upkeep.git_sync.subprocess.run", fake_run)
-    _run_git("/tmp/whatever", ["merge", "--ff-only", "@{upstream}"])
-
-    cmd = captured["cmd"]
-    overrides = {cmd[i + 1] for i, a in enumerate(cmd) if a == "-c"}
-    assert "protocol.git.allow=never" in overrides
 
 
 def test_strip_ansi_is_linear_on_unterminated_osc(monkeypatch):

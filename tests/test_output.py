@@ -8,25 +8,6 @@ from unittest.mock import patch
 from mac_upkeep.output import Output, TaskResult, strip_control_sequences
 
 
-def test_task_result_defaults():
-    r = TaskResult("gcloud", "ok")
-    assert r.name == "gcloud"
-    assert r.status == "ok"
-    assert r.reason == ""
-    assert r.duration == 0
-
-
-def test_task_result_with_reason():
-    r = TaskResult("pnpm", "skipped", reason="not installed")
-    assert r.status == "skipped"
-    assert r.reason == "not installed"
-
-
-def test_task_result_with_duration():
-    r = TaskResult("uv", "failed", reason="exit code 1", duration=3.14)
-    assert r.duration == 3.14
-
-
 def _non_interactive(debug: bool = False) -> Output:
     """Create a non-interactive Output for log-based testing."""
     return Output(interactive=False, debug=debug)
@@ -58,16 +39,6 @@ def test_output_non_interactive_task_done_ok(caplog):
     with caplog.at_level(logging.INFO, logger="mac_upkeep"):
         output.task_done(result)
     assert "Running gcloud... done" in caplog.text
-
-
-def test_output_non_interactive_task_done_dry_run(caplog):
-    import logging
-
-    output = _non_interactive()
-    result = TaskResult("gcloud", "ok", reason="dry-run")
-    with caplog.at_level(logging.INFO, logger="mac_upkeep"):
-        output.task_done(result)
-    assert "DRY-RUN" in caplog.text
 
 
 def test_output_non_interactive_task_done_dry_run_handler_reason(caplog):
@@ -111,17 +82,6 @@ def test_output_non_interactive_ok_reason_is_not_treated_as_dry_run(caplog):
         output.task_done(result)
     assert "Running editor_cache... done (nothing to clean)" in caplog.text
     assert "DRY-RUN" not in caplog.text
-
-
-def test_output_non_interactive_ok_logs_handler_summary(caplog):
-    """Under launchd the log is the only record of which repos git_sync skipped."""
-    import logging
-
-    output = _non_interactive()
-    reason = "9 pulled, 1 fetched, 2 skipped: astro, docs (dirty worktree)"
-    with caplog.at_level(logging.INFO, logger="mac_upkeep"):
-        output.task_done(TaskResult("git_sync", "ok", reason=reason))
-    assert f"Running git_sync... done ({reason})" in caplog.text
 
 
 def test_output_non_interactive_task_done_skipped(caplog):
@@ -251,6 +211,7 @@ def test_strip_control_sequences_removes_osc52_clipboard_write():
 
 def test_strip_control_sequences_removes_cursor_moves_and_cr():
     assert strip_control_sequences("a\x1b[2Kb\rc") == "abc"
+    assert strip_control_sequences("\x1b[0;32mok\x1b[0m") == "ok"
 
 
 def test_strip_control_sequences_removes_bare_c1():

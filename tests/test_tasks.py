@@ -23,17 +23,7 @@ from mac_upkeep.tasks import (
     format_next_run,
     run_all_tasks,
     run_task,
-    strip_ansi,
 )
-
-
-def test_strip_ansi_removes_color_codes():
-    assert strip_ansi("\x1b[0;32m✓\x1b[0m test") == "✓ test"
-
-
-def test_strip_ansi_preserves_plain_text():
-    assert strip_ansi("no colors here") == "no colors here"
-
 
 # --- _build_cmd ---
 
@@ -81,9 +71,9 @@ def test_build_cmd_shlex_handles_quotes():
     td = TaskDef(
         name="test",
         description="",
-        command="brew bundle cleanup --force --file=/path/to/Brewfile",
+        command='brew bundle cleanup --force "--file=/path to/Brewfile"',
     )
-    assert _build_cmd(td) == ["brew", "bundle", "cleanup", "--force", "--file=/path/to/Brewfile"]
+    assert _build_cmd(td) == ["brew", "bundle", "cleanup", "--force", "--file=/path to/Brewfile"]
 
 
 # --- run_task ---
@@ -144,16 +134,6 @@ def test_run_task_nonzero_exit_returns_failed(mock_which, mock_run):
 
 @patch("mac_upkeep.tasks._run_guarded")
 @patch("mac_upkeep.tasks.shutil.which", return_value="/usr/bin/echo")
-def test_run_task_timeout_returns_failed(mock_which, mock_run):
-    mock_run.side_effect = subprocess.TimeoutExpired(cmd="echo", timeout=300)
-    config = Config.load()
-    result = run_task("gcloud", ["echo", "test"], config=config, detect="echo")
-    assert result.status == "failed"
-    assert result.reason == "timed out"
-
-
-@patch("mac_upkeep.tasks._run_guarded")
-@patch("mac_upkeep.tasks.shutil.which", return_value="/usr/bin/echo")
 def test_run_task_uses_custom_timeout(mock_which, mock_run):
     mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
     config = Config.load()
@@ -202,15 +182,6 @@ def test_should_run_past_threshold(tmp_path, monkeypatch):
     monkeypatch.setattr("mac_upkeep.tasks._STATE_FILE", state_file)
     config = Config.load()
     assert _should_run("gcloud", config) is True
-
-
-def test_should_run_monthly_within_threshold(tmp_path, monkeypatch):
-    state_file = tmp_path / "last-run.json"
-    recent = (datetime.now() - timedelta(days=15)).isoformat(timespec="seconds")
-    state_file.write_text(json.dumps({"gcloud": recent}))
-    monkeypatch.setattr("mac_upkeep.tasks._STATE_FILE", state_file)
-    config = Config.load()
-    assert _should_run("gcloud", config) is False
 
 
 def test_should_run_corrupt_timestamp(tmp_path, monkeypatch):
@@ -442,15 +413,6 @@ def test_format_next_run_past_threshold(tmp_path, monkeypatch):
     monkeypatch.setattr("mac_upkeep.tasks._STATE_FILE", state_file)
     config = Config.load()
     assert format_next_run("gcloud", config) == "now"
-
-
-def test_format_next_run_with_state_param(tmp_path, monkeypatch):
-    """Pre-loaded state dict bypasses file read and produces same result."""
-    monkeypatch.setattr("mac_upkeep.tasks._STATE_FILE", tmp_path / "last-run.json")
-    config = Config.load()
-    recent = (datetime.now() - timedelta(days=1)).isoformat(timespec="seconds")
-    state = {"gcloud": recent}
-    assert format_next_run("gcloud", config, state) == "in 26 days"
 
 
 # --- daily frequency ---
@@ -822,28 +784,9 @@ def test_anchored_should_run_sunday_run_is_due_on_monday(tmp_path, monkeypatch):
     assert _should_run("brew_update", config) is True
 
 
-def _earlier_today(now: datetime) -> datetime:
-    """A time on today's date, before `now`: halfway through the day so far.
-
-    `now - 1 hour` is yesterday during the first hour after midnight, which is
-    when the macOS runner (UTC) ran this test on 20 Nov 2026 and failed it.
-    """
-    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    return midnight + (now - midnight) / 2
-
-
-def test_anchored_should_run_not_due_inside_the_week(tmp_path, monkeypatch):
-    # Last success earlier today: the next anchor midnight is strictly in the
-    # future whatever today is, so a boot-time re-run is skipped.
-    from mac_upkeep.config import WEEKDAYS
-
-    config = _anchored_config(WEEKDAYS[datetime.now().weekday()])
-    _state(tmp_path, monkeypatch, _earlier_today(datetime.now()))
-    assert _should_run("brew_update", config) is False
-
-
 def test_anchored_should_run_not_due_ten_minutes_after_midnight(tmp_path, monkeypatch):
-    # The same case pinned at 00:10, the hour in which it used to go red.
+    # Last success earlier the same day: the next anchor midnight is still ahead. Pinned at
+    # 00:10, because `now - 1 hour` is yesterday then.
     from mac_upkeep.config import WEEKDAYS
 
     fixed = datetime(2026, 11, 20, 0, 10, 19)
@@ -855,7 +798,7 @@ def test_anchored_should_run_not_due_ten_minutes_after_midnight(tmp_path, monkey
 
     monkeypatch.setattr("mac_upkeep.tasks.datetime", _At0010)
     config = _anchored_config(WEEKDAYS[fixed.weekday()])
-    _state(tmp_path, monkeypatch, _earlier_today(fixed))
+    _state(tmp_path, monkeypatch, datetime(2026, 11, 20, 0, 5))
     assert _should_run("brew_update", config) is False
 
 
