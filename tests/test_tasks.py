@@ -167,7 +167,8 @@ def test_should_run_never_ran(tmp_path, monkeypatch):
 
 def test_should_run_within_threshold(tmp_path, monkeypatch):
     state_file = tmp_path / "last-run.json"
-    recent = (datetime.now() - timedelta(days=2)).isoformat(timespec="seconds")
+    # 15 days: inside the monthly threshold (27 days), past the weekly one (6 days)
+    recent = (datetime.now() - timedelta(days=15)).isoformat(timespec="seconds")
     state_file.write_text(json.dumps({"gcloud": recent}))
     monkeypatch.setattr("mac_upkeep.tasks._STATE_FILE", state_file)
     config = Config.load()
