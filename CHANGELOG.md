@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.3.7](https://github.com/calvindotsg/mac-upkeep/compare/v4.3.6...v4.3.7) (2026-12-25)
+
+
+### Miscellaneous
+
+* **deps:** bump the python group with 2 updates ([#135](https://github.com/calvindotsg/mac-upkeep/issues/135)) ([7534930](https://github.com/calvindotsg/mac-upkeep/commit/75349305023fa5ce5a2fb9770cc89ab995ff4831))
+
+
+### CI/CD
+
+* bump the actions group with 2 updates ([#134](https://github.com/calvindotsg/mac-upkeep/issues/134)) ([f30272e](https://github.com/calvindotsg/mac-upkeep/commit/f30272e875c784e0af6cf4116f6b41e97ada13ef))
+
 ## [4.3.6](https://github.com/calvindotsg/mac-upkeep/compare/v4.3.5...v4.3.6) (2026-12-24)
 
 
