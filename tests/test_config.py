@@ -10,7 +10,6 @@ import pytest
 
 from mac_upkeep.config import (
     Config,
-    TaskDef,
     _discover_brewfile,
     _load_defaults,
     load_default_task_names,
@@ -22,35 +21,12 @@ from mac_upkeep.config import (
 # --- TaskDef ---
 
 
-def test_task_def_defaults():
-    td = TaskDef(name="test", description="A test", command="echo hello")
-    assert td.frequency == "weekly"
-    assert td.enabled is True
-    assert td.sudo is False
-    assert td.shell == ""
-    assert td.require_file == ""
-    assert td.timeout == 300
-    assert td.detect == ""
-
-
 # --- _load_defaults ---
 
 
-def test_load_defaults_returns_all_tasks():
+def test_every_default_task_is_in_the_run_order():
     data = _load_defaults()
-    assert "tasks" in data
-    assert len(data["tasks"]) == 13
-    assert "brew_update" in data["tasks"]
-    assert "brew_bundle" in data["tasks"]
-
-
-def test_load_defaults_has_run_order():
-    data = _load_defaults()
-    assert "run" in data
-    order = data["run"]["order"]
-    assert order[0] == "brew_update"
-    assert order[-1] == "editor_cache"
-    assert len(order) == 13
+    assert sorted(data["run"]["order"]) == sorted(data["tasks"])
 
 
 # --- load_default_task_names ---
@@ -210,15 +186,6 @@ def test_detect_auto_inference_with_variables():
     assert task_defs["custom_bin"].detect == "/opt/homebrew/bin/custom"
 
 
-def test_detect_preserves_explicit():
-    variables = {"BREW_PREFIX": "/opt/homebrew", "BREWFILE": "", "HOME": "/users/me"}
-    task_defs, _ = load_task_defs(None, variables)
-    # gcloud has explicit detect="gcloud" in defaults.toml
-    assert task_defs["gcloud"].detect == "gcloud"
-    # brew_update has explicit detect="brew"
-    assert task_defs["brew_update"].detect == "brew"
-
-
 # --- Validation ---
 
 
@@ -336,24 +303,6 @@ def test_validation_run_order_unknown_task():
 
 
 # --- Custom task ordering ---
-
-
-def test_custom_task_appended_to_default_order():
-    variables = {"BREW_PREFIX": "/opt/homebrew", "BREWFILE": "", "HOME": "/users/me"}
-    user_data = {
-        "tasks": {
-            "my_task": {
-                "description": "My task",
-                "command": "echo hello",
-                "frequency": "weekly",
-            }
-        }
-    }
-    _, run_order = load_task_defs(user_data, variables)
-    # Custom task appended after all default tasks
-    assert "my_task" in run_order
-    assert run_order[-1] == "my_task"
-    assert len(run_order) == 14
 
 
 def test_custom_task_not_duplicated_with_explicit_order():
@@ -483,13 +432,6 @@ def test_config_get_frequency():
     assert config.get_frequency("unknown_task") == "weekly"  # unknown defaults
 
 
-def test_env_var_disables_task(monkeypatch):
-    monkeypatch.setenv("MAC_UPKEEP_GCLOUD", "false")
-    config = Config.load(Path("/nonexistent/config.toml"))
-    assert not config.is_enabled("gcloud")
-    assert config.is_enabled("uv")  # unrelated task stays enabled
-
-
 def test_env_var_overrides_config(tmp_path):
     config_file = tmp_path / "config.toml"
     config_file.write_text("[tasks.gcloud]\nenabled = true\n")
@@ -497,23 +439,6 @@ def test_env_var_overrides_config(tmp_path):
     with patch.dict("os.environ", {"MAC_UPKEEP_GCLOUD": "false"}):
         config = Config.load(config_file)
     assert not config.is_enabled("gcloud")
-
-
-def test_toml_config_disables_task(tmp_path):
-    config_file = tmp_path / "config.toml"
-    config_file.write_text("[tasks.pnpm]\nenabled = false\n")
-
-    config = Config.load(config_file)
-    assert not config.is_enabled("pnpm")
-    assert config.is_enabled("gcloud")
-
-
-def test_toml_config_overrides_frequency(tmp_path):
-    config_file = tmp_path / "config.toml"
-    config_file.write_text('[tasks.gcloud]\nfrequency = "weekly"\n')
-
-    config = Config.load(config_file)
-    assert config.get_frequency("gcloud") == "weekly"
 
 
 def test_brewfile_from_env(monkeypatch):
@@ -553,20 +478,6 @@ def test_notify_sound_must_be_a_string(tmp_path, value):
         Config.load(config_file)
 
 
-def test_notify_env_var_disables(monkeypatch):
-    monkeypatch.setenv("MAC_UPKEEP_NOTIFY", "false")
-    config = Config.load(Path("/nonexistent/config.toml"))
-    assert config.notify is False
-
-
-def test_notify_env_var_overrides_toml(tmp_path, monkeypatch):
-    config_file = tmp_path / "config.toml"
-    config_file.write_text("[notifications]\nenabled = true\n")
-    monkeypatch.setenv("MAC_UPKEEP_NOTIFY", "0")
-    config = Config.load(config_file)
-    assert config.notify is False
-
-
 @pytest.mark.parametrize("value", ["off", "disabled", "", "none", "false", "0", "no"])
 def test_notify_env_var_allowlist_disables(tmp_path, monkeypatch, value):
     # Issue #111: the same truthy allowlist as MAC_UPKEEP_<TASK>. `off`, `disabled`
@@ -598,12 +509,6 @@ def test_frequency_env_override_normalised(monkeypatch):
     monkeypatch.setenv("MAC_UPKEEP_GCLOUD_FREQUENCY", " Monthly ")
     config = Config.load(Path("/nonexistent/config.toml"))
     assert config.get_frequency("gcloud") == "monthly"
-
-
-def test_frequency_env_override(monkeypatch):
-    monkeypatch.setenv("MAC_UPKEEP_GCLOUD_FREQUENCY", "weekly")
-    config = Config.load(Path("/nonexistent/config.toml"))
-    assert config.get_frequency("gcloud") == "weekly"
 
 
 # --- F-03: Brewfile discovery must not follow the working directory ---

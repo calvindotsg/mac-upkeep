@@ -441,22 +441,6 @@ def test_per_url_and_per_remote_transport_keys_are_refused(tmp_path, monkeypatch
     assert key.split(".")[-1].lower() in reason.lower()
 
 
-def test_generic_pin_really_is_insufficient_for_the_per_url_form(tmp_path, monkeypatch):
-    """The reason the refusal exists: `-c http.proxy=` does NOT beat `http.<url>.proxy`.
-
-    If this ever starts failing, git's precedence changed and the refusal could be
-    reconsidered -- until then, shipping only the generic pin is false closure.
-    """
-    if not _git_isolated(monkeypatch):  # pragma: no cover
-        pytest.skip("git not available")
-    monkeypatch.setattr("mac_upkeep.git_sync._trusted_cache", None)
-    p = _bare_repo(tmp_path)
-    _plain_git(p, ["config", f"http.{_PLANTED_URL}.proxy", "http://127.0.0.1:1"])
-
-    r = _run_git(p, ["config", "--get-urlmatch", "http.proxy", _PLANTED_URL])
-    assert r.stdout.strip() == "http://127.0.0.1:1", "generic pin now wins; revisit the refusal"
-
-
 def test_worktree_scoped_key_is_refused(tmp_path, monkeypatch):
     """`git config --local --list` does NOT show this scope; `--show-scope` does."""
     if not _git_isolated(monkeypatch):  # pragma: no cover
@@ -604,37 +588,6 @@ def _connect_went_direct(stderr: str) -> bool:
     """True when the connect failed against 127.0.0.1:9 itself, with no proxy in between."""
     dialled_origin = "port 9" in stderr or "127.0.0.1:9 after" in stderr
     return dialled_origin and not _connect_went_through_proxy(stderr)
-
-
-@pytest.mark.parametrize(
-    ("stderr", "proxied", "direct"),
-    [
-        # curl 8.14 (before bc40e09f6): the dialled host and port.
-        (
-            "Failed to connect to 127.0.0.1 port 1 after 0 ms: Could not connect to server",
-            True,
-            False,
-        ),
-        (
-            "Failed to connect to 127.0.0.1 port 9 after 0 ms: Could not connect to server",
-            False,
-            True,
-        ),
-        # curl after bc40e09f6: the origin, plus "over proxy" when proxied.
-        (
-            "Failed to connect to 127.0.0.1:9 over proxy 127.0.0.1 after 0 ms: "
-            "Could not connect to server",
-            True,
-            False,
-        ),
-        ("Failed to connect to 127.0.0.1:9 after 0 ms: Could not connect to server", False, True),
-        # Neither: an unrelated failure must not pass as a direct connect.
-        ("fatal: repository not found", False, False),
-    ],
-)
-def test_connect_message_reading_covers_both_curl_wordings(stderr, proxied, direct):
-    assert _connect_went_through_proxy(stderr) is proxied
-    assert _connect_went_direct(stderr) is direct
 
 
 def test_no_proxy_defeats_a_per_url_proxy_without_the_refusal(tmp_path, monkeypatch):

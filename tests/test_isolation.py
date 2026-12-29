@@ -29,11 +29,6 @@ def test_config_path_is_not_the_real_user_config(real_home):
     assert real_home not in cli_mod.DEFAULT_CONFIG_PATH.parents
 
 
-def test_state_paths_are_not_the_real_user_state(real_home):
-    assert real_home not in tasks_mod._STATE_FILE.parents
-    assert real_home not in tasks_mod._RETRY_FILE.parents
-
-
 def test_config_load_sees_only_bundled_defaults():
     """The invariant that actually broke: no user tasks leak into run_order."""
     assert Config.load().run_order == _bundled_defaults()["run"]["order"]

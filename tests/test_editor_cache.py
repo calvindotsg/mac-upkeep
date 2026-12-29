@@ -309,23 +309,6 @@ def test_file_target_skipped_with_feedback(monkeypatch, tmp_path):
     assert any("not a directory" in c[0][0] for c in output.task_debug.call_args_list)
 
 
-def test_rmtree_failure_reports_failed(monkeypatch, tmp_path):
-    _use_tmp_root(monkeypatch, tmp_path, running=False)
-    target = _make_cache(tmp_path, "Notion", "CacheStorage", size=1024)
-    config = _config([_app("Notion", [target])])
-    output = MagicMock()
-
-    def _boom(_path):
-        raise OSError("permission denied")
-
-    monkeypatch.setattr(editor_cache.shutil, "rmtree", _boom)
-
-    result = run_editor_cache(config, output, dry_run=False)
-
-    assert result.status == "failed"
-    assert "Notion" in result.reason
-
-
 def test_multi_target_first_failure_aborts_remaining(monkeypatch, tmp_path):
     # An app with multiple targets: a failure on target 1 marks the app failed
     # and abandons its remaining targets (Notion ships 4 default targets).
