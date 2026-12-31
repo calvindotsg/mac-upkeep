@@ -1,5 +1,28 @@
 # Changelog
 
+## [4.3.8](https://github.com/calvindotsg/mac-upkeep/compare/v4.3.7...v4.3.8) (2026-12-31)
+
+
+### Tests
+
+* drop cases that repeat another test or never call the tool ([#137](https://github.com/calvindotsg/mac-upkeep/issues/137)) ([c51a6c0](https://github.com/calvindotsg/mac-upkeep/commit/c51a6c07eb4e05da8113413eb72e8236561e8229))
+
+
+### Documentation
+
+* open the README with the project's new line ([#140](https://github.com/calvindotsg/mac-upkeep/issues/140)) ([348216f](https://github.com/calvindotsg/mac-upkeep/commit/348216f03835ff01e846c8f62de2bf1441b0d68c))
+
+
+### Miscellaneous
+
+* **deps:** bump typer from 0.29.5 to 0.30.3 in the python group ([#142](https://github.com/calvindotsg/mac-upkeep/issues/142)) ([9522d72](https://github.com/calvindotsg/mac-upkeep/commit/9522d725d61a7a49d0e58499bb7dd5e717e7a65b))
+* **gate:** re-pin gate-rules.py to calvindotsg/.github[#37](https://github.com/calvindotsg/mac-upkeep/issues/37) ([#138](https://github.com/calvindotsg/mac-upkeep/issues/138)) ([9175f0c](https://github.com/calvindotsg/mac-upkeep/commit/9175f0ca6c8df911c80b1de487401b58d3d2299d))
+
+
+### CI/CD
+
+* bump peter-evans/repository-dispatch from 4.0.1 to 4.0.2 in the actions group ([#141](https://github.com/calvindotsg/mac-upkeep/issues/141)) ([a7e0793](https://github.com/calvindotsg/mac-upkeep/commit/a7e0793a6b83d4d53c43f79c8475de19b63b93a2))
+
 ## [4.3.7](https://github.com/calvindotsg/mac-upkeep/compare/v4.3.6...v4.3.7) (2026-12-25)
 
 
