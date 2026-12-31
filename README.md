@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/calvindotsg/mac-upkeep/blob/main/LICENSE)
 [![macOS](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple&logoColor=black)](https://github.com/calvindotsg/mac-upkeep)
 
-Automated macOS maintenance CLI. Runs Homebrew updates and cleanup, dev tool upkeep (gcloud updates, uv cache pruning), Fish plugin updates, user cache cleanup and Brewfile enforcement. It runs on boot and weekly via `brew services`, and can also keep your git repos in sync if you list them. Zero config required.
+Keeps your Mac clean and current by itself: caches, updates, Brewfile and the git repos you list. It runs Homebrew updates and cleanup, dev tool upkeep (gcloud updates, uv cache pruning), Fish plugin updates, user cache cleanup and Brewfile enforcement. It runs on boot and weekly via `brew services`, and can also keep your git repos in sync if you list them. Zero config required.
 
 ![mac-upkeep demo](https://raw.githubusercontent.com/calvindotsg/mac-upkeep/main/demo/demo.gif)
 
